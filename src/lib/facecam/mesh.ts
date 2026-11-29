@@ -13,7 +13,8 @@
  */
 
 export type CamMessage =
-  | { type: "hello"; from: string; cam: boolean; reply?: boolean }
+  /** `to`: only that player should answer (reconnecting one failed link). */
+  | { type: "hello"; from: string; cam: boolean; reply?: boolean; to?: string }
   | { type: "bye"; from: string }
   | { type: "cam"; from: string; on: boolean }
   | { type: "sdp"; from: string; to: string; description: RTCSessionDescriptionInit }
@@ -54,6 +55,7 @@ export function parseMessage(raw: unknown, self: string): CamMessage | null {
   if (typeof m.from !== "string" || m.from === self || m.from.length > 64) return null;
   switch (m.type) {
     case "hello":
+      if (m.to !== undefined && m.to !== self) return null;
       return { type: "hello", from: m.from, cam: m.cam === true, reply: m.reply === true };
     case "bye":
       return { type: "bye", from: m.from };
@@ -201,9 +203,10 @@ export class FaceCamMesh {
     pc.onconnectionstatechange = () => {
       if (pc.connectionState === "connected") void this.limitBitrate(peer);
       if (pc.connectionState === "failed") {
-        // Start over: if they are still here, the fresh hello reconnects.
+        // Start over with just this player. If they are still here, the hello
+        // reconnects the two of you; everyone else's connections are untouched.
         this.drop(id);
-        if (!this.stopped) this.signaller.send({ type: "hello", from: this.self, cam: this.track !== null });
+        if (!this.stopped) this.signaller.send({ type: "hello", from: this.self, cam: this.track !== null, to: id });
       }
     };
 

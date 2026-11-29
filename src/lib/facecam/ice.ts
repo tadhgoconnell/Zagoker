@@ -1,35 +1,12 @@
 import "server-only";
 import { turnConfig } from "@/lib/env.server";
-
-export type IceServer = { urls: string | string[]; username?: string; credential?: string };
+import { cleanIceServers, type IceServer } from "./ice-servers";
 
 /** Always available: Cloudflare's public STUN server (finds direct routes). */
 const STUN: IceServer[] = [{ urls: "stun:stun.cloudflare.com:3478" }];
 
 /** Credentials last this long; a table session rarely needs longer. */
 const TTL_SECONDS = 6 * 60 * 60;
-
-/**
- * Port 53 addresses are dropped: browsers tend to stall on them. Accepts the
- * response either as a list of servers or as a single server object.
- */
-export function cleanIceServers(raw: unknown): IceServer[] {
-  const list = Array.isArray(raw) ? raw : raw ? [raw] : [];
-  const out: IceServer[] = [];
-  for (const s of list) {
-    if (!s || typeof s !== "object") continue;
-    const { urls, username, credential } = s as Record<string, unknown>;
-    const all = (Array.isArray(urls) ? urls : [urls]).filter((u): u is string => typeof u === "string");
-    const kept = all.filter((u) => !/:53(\?|$)/.test(u));
-    if (kept.length === 0) continue;
-    out.push({
-      urls: kept,
-      ...(typeof username === "string" ? { username } : {}),
-      ...(typeof credential === "string" ? { credential } : {}),
-    });
-  }
-  return out;
-}
 
 /** STUN plus, when configured, short-lived Cloudflare TURN relay credentials. */
 export async function iceServers(): Promise<{ iceServers: IceServer[]; relay: boolean }> {

@@ -161,10 +161,17 @@ export function Seat(props: SeatProps) {
               type="button"
               onClick={props.onFace}
               aria-label={`Show ${name}'s camera larger`}
-              className="block size-11 overflow-hidden rounded-md bg-ink-950 ring-1 ring-accent-400/60 sm:size-15"
+              className="relative block size-11 overflow-hidden rounded-md bg-ink-950 ring-1 ring-accent-400/60 sm:size-15"
               data-face={props.seatNo}
             >
               <FaceVideo stream={props.face} mirrored={isMe} />
+              {/* Phones have no room for the name beside the face, so it goes on it. */}
+              <span
+                className="absolute inset-x-0 bottom-0 truncate px-0.5 text-center text-[9px] leading-tight font-semibold text-white/90 [text-shadow:0_1px_2px_rgb(0_0_0/0.9)] sm:hidden"
+                data-face-name
+              >
+                {name}
+              </span>
             </button>
           ) : (
             <Avatar
@@ -183,7 +190,13 @@ export function Seat(props: SeatProps) {
           )}
         </span>
         <span className="min-w-0 flex-1 leading-tight">
-          <span className={cn("block truncate text-[11px] font-semibold sm:text-xs", crowned ? crownedNameClass : isMe ? "text-accent-300" : "text-cream")}>
+          <span
+            className={cn(
+              "block truncate text-[11px] font-semibold sm:text-xs",
+              crowned ? crownedNameClass : isMe ? "text-accent-300" : "text-cream",
+              props.face && "max-sm:hidden", // shown on the face instead
+            )}
+          >
             {name}
           </span>
           <span className="block text-[11px] font-medium text-mist tabular-nums sm:text-xs">
