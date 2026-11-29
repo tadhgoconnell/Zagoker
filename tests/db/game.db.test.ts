@@ -902,4 +902,42 @@ describe.skipIf(!ADMIN_URL)("tables, hands and chip settlement (database)", () =
       expect(await ledgerDrift()).toBe(0);
     });
   });
+  describe("face cams (private tables only)", () => {
+    /** Join or send on a Realtime channel as a player, the way Supabase checks it. */
+    const channel = (name: string, topic: string, extension = "broadcast") =>
+      asUser(name, async (c) => {
+        await c.query("select set_config('realtime.topic', $1, true)", [topic]);
+        const sent = await c.query("insert into realtime.messages (topic, extension, payload) values ($1, $2, '{}') returning id", [topic, extension]);
+        const read = await c.query("select count(*)::int as n from realtime.messages where id = $1", [sent.rows[0].id]);
+        return read.rows[0].n === 1;
+      });
+
+    it("only players seated at an open private table may use its face cam channel", async () => {
+      await reset();
+      const priv = await createTable("alice", { priv: true });
+      const pub = await createTable("bob");
+      await join("alice", priv.id);
+      await join("bob", priv.id, null, priv.room_code);
+      await join("carol", pub.id);
+
+      expect(await rpc("alice", "select can_use_face_cam($1) as ok", [priv.id]).then((r) => r[0].ok)).toBe(true);
+      expect(await channel("alice", `cam:${priv.id}`)).toBe(true);
+      expect(await channel("bob", `cam:${priv.id}`, "presence")).toBe(true);
+
+      // Not seated there, a public table, a made-up topic, or another feature.
+      await expect(channel("carol", `cam:${priv.id}`)).rejects.toThrow(/row-level security/);
+      await expect(channel("carol", `cam:${pub.id}`)).rejects.toThrow(/row-level security/);
+      await expect(channel("alice", `cam:${priv.id}x`)).rejects.toThrow(/row-level security/);
+      await expect(channel("alice", "cam:'; drop table x; --")).rejects.toThrow(/row-level security/);
+      await expect(channel("alice", `table:${priv.id}`)).rejects.toThrow(/row-level security/);
+      await expect(channel("alice", `cam:${priv.id}`, "postgres_changes")).rejects.toThrow(/row-level security/);
+
+      // Leaving the seat, or the table closing, ends access.
+      await rpc("bob", "select leave_table($1)", [priv.id]);
+      await expect(channel("bob", `cam:${priv.id}`)).rejects.toThrow(/row-level security/);
+      await rpc("alice", "select close_table($1)", [priv.id]);
+      await expect(channel("alice", `cam:${priv.id}`)).rejects.toThrow(/row-level security/);
+      expect(await rpc(null, "select has_function_privilege('anon', 'public.can_use_face_cam(uuid)', 'execute') as ok").then((r) => r[0].ok)).toBe(false);
+    });
+  });
 });

@@ -8,7 +8,10 @@ import { cardParts, currentHandName } from "@/lib/poker/display";
 import { formatChips, formatChipsCompact } from "@/lib/utils";
 import { Dragon } from "@/components/ui/dragon";
 import { Facets } from "@/components/ui/facets";
+import { X } from "lucide-react";
+import { useState } from "react";
 import { Dealer } from "./dealer";
+import { FaceVideo } from "./face-video";
 import { BetMarker, Seat } from "./seat";
 import { VictoryOverlay } from "./victory/victory-overlay";
 import { useVictory } from "./victory/use-victory";
@@ -21,6 +24,8 @@ type Props = {
   onSit: (seatNo: number) => void;
   /** Rendered in the middle of the felt when no hand is running. */
   centerMessage: React.ReactNode;
+  /** Live face cams by user id (your own included), if any. */
+  faces?: ReadonlyMap<string, MediaStream>;
 };
 
 /**
@@ -32,7 +37,9 @@ function seatPosition(index: number, total: number, rx = 50, ry = 50) {
   return { x: 50 + rx * Math.cos(angle), y: 50 + ry * Math.sin(angle) };
 }
 
-export function PokerTable({ snapshot, online, deadline, onSit, centerMessage }: Props) {
+export function PokerTable({ snapshot, online, deadline, onSit, centerMessage, faces }: Props) {
+  // A face tapped to be seen large (by user id).
+  const [focused, setFocused] = useState<string | null>(null);
   const { table, seats, hand, mySeat } = snapshot;
   const total = table.max_players;
   const anchor = mySeat ?? 0;
@@ -176,9 +183,28 @@ export function PokerTable({ snapshot, online, deadline, onSit, centerMessage }:
               deadline={deadline}
               canSit={mySeat === null}
               onSit={() => onSit(seatNo)}
+              face={seat ? (faces?.get(seat.user_id) ?? null) : null}
+              onFace={() => seat && setFocused(seat.user_id)}
             />
           );
         })}
+
+        {/* A face shown large; tap anywhere on it to close. */}
+        {focused && faces?.get(focused) && (
+          <button
+            type="button"
+            onClick={() => setFocused(null)}
+            aria-label="Close the large camera view"
+            className="absolute top-1/2 left-1/2 z-30 aspect-[4/3] w-[min(60%,22rem)] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-2xl border border-accent-400/60 bg-ink-950 shadow-panel"
+            data-face-large
+          >
+            <FaceVideo stream={faces.get(focused)!} mirrored={focused === seats.find((x) => x.seat_no === mySeat)?.user_id} />
+            <span className="absolute top-2 left-2 rounded-md bg-ink-950/80 px-2 py-0.5 text-xs font-semibold text-cream">
+              {displayName(seats.find((x) => x.user_id === focused)?.profiles?.username)}
+            </span>
+            <X className="absolute top-2 right-2 size-5 rounded-full bg-ink-950/80 p-0.5 text-cream" />
+          </button>
+        )}
 
         {victory.cue !== null && <VictoryOverlay key={victory.cue} seed={victory.cue} onDone={victory.end} />}
       </div>

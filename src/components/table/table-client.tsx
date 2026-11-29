@@ -1,9 +1,9 @@
 "use client";
 
-import { Check, Copy, DoorOpen, Link2, Lock, MessageSquare, Trash2, Wifi, WifiOff, X } from "lucide-react";
+import { Check, Copy, DoorOpen, Eye, EyeOff, Link2, Lock, MessageSquare, Trash2, Video, VideoOff, Wifi, WifiOff, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { routes } from "@/config/site";
@@ -15,6 +15,7 @@ import { cn, formatChips } from "@/lib/utils";
 import { ActionBar } from "./action-bar";
 import { HandLog } from "./hand-log";
 import { PokerTable } from "./poker-table";
+import { useFaceCams } from "./use-face-cams";
 import { TableChat, useTableChat } from "./table-chat";
 import { useTable } from "./use-table";
 
@@ -71,6 +72,14 @@ export function TableClient({ tableId, userId }: { tableId: string; userId: stri
   const handRunning = !!hand && !hand.result;
   const ready = snapshot?.seats.filter((s) => s.status === "active" && s.stack > 0).length ?? 0;
   const isHost = table?.owner_id === userId;
+
+  // Face cams: players seated at a private table only.
+  const cams = useFaceCams({ tableId, userId, enabled: !!table?.is_private && mySeat !== null, onError: setNotice });
+  const faces = useMemo(() => {
+    const all = new Map(cams.hidden ? [] : cams.remote);
+    if (cams.local) all.set(userId, cams.local);
+    return all;
+  }, [cams.hidden, cams.remote, cams.local, userId]);
   const gameStarted = (snapshot?.handNumber ?? 0) > 0;
 
   // --- "Your turn" in the browser tab, so it is noticed from another tab. ---
@@ -326,6 +335,32 @@ export function TableClient({ tableId, userId }: { tableId: string; userId: stri
           <MessageSquare className="size-4" />
           {unread && <span className="absolute top-1.5 right-2 size-2 rounded-full bg-accent-400" />}
         </Button>
+        {cams.ready && (
+          <Button
+            variant={cams.cameraOn ? "secondary" : "ghost"}
+            size="sm"
+            onClick={() => void cams.toggleCamera()}
+            className="px-3"
+            aria-label={cams.cameraOn ? "Turn your camera off" : "Turn your camera on"}
+            aria-pressed={cams.cameraOn}
+            data-camera-toggle
+          >
+            {cams.cameraOn ? <Video className="size-4 text-accent-400" /> : <VideoOff className="size-4" />}
+            <span className="hidden md:inline">{cams.cameraOn ? "Camera on" : "Camera"}</span>
+          </Button>
+        )}
+        {cams.ready && (cams.remote.size > 0 || cams.hidden) && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => cams.setHidden(!cams.hidden)}
+            className="px-3"
+            aria-label={cams.hidden ? "Show other players' cameras" : "Hide other players' cameras"}
+            aria-pressed={cams.hidden}
+          >
+            {cams.hidden ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+          </Button>
+        )}
         {isHost && (
           <Button variant="ghost" size="sm" disabled={busy} onClick={closeTable} className="px-3" aria-label="Delete table">
             <Trash2 className="size-4" />
@@ -353,6 +388,7 @@ export function TableClient({ tableId, userId }: { tableId: string; userId: stri
             deadline={deadline}
             onSit={(seat) => run("/join", { seat })}
             centerMessage={centerMessage}
+            faces={faces}
           />
         </div>
         <aside

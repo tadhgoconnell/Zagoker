@@ -43,7 +43,8 @@ const securityHeaders = [
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   {
     key: "Permissions-Policy",
-    value: "camera=(), microphone=(), geolocation=(), payment=()",
+    // Camera for face cams at private tables, this site only; everything else off.
+    value: "camera=(self), microphone=(), geolocation=(), payment=()",
   },
   {
     key: "Strict-Transport-Security",

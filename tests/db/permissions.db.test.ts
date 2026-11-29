@@ -65,10 +65,14 @@ describe.skipIf(!ADMIN_URL)("database permission audit", () => {
       "authenticated public.profiles SELECT",
       "authenticated public.table_seats SELECT",
       "authenticated public.table_state SELECT",
+      // Supabase's Realtime table (stubbed here): private channels such as the
+      // face cam channels are limited by the RLS policies on it.
+      "authenticated realtime.messages INSERT,SELECT",
     ]);
     expect(
       await rows(`select grantee, table_name, column_name, privilege_type from information_schema.column_privileges
-                   where grantee in ('anon', 'authenticated') and privilege_type <> 'SELECT' order by 1, 2, 3`),
+                   where grantee in ('anon', 'authenticated') and privilege_type <> 'SELECT'
+                     and table_schema in ('public', 'private') order by 1, 2, 3`),
     ).toEqual(["authenticated profiles avatar UPDATE", "authenticated profiles avatar_path UPDATE"]);
   });
 
@@ -94,6 +98,8 @@ describe.skipIf(!ADMIN_URL)("database permission audit", () => {
       "anon public.get_leaderboard",
       "anon public.get_player_profile",
       // Player functions: each acts only on the caller.
+      "authenticated public.can_use_face_cam",
+      "authenticated public.can_use_face_cam_topic",
       "authenticated public.can_view_table",
       "authenticated public.casino_load",
       "authenticated public.casino_settle",

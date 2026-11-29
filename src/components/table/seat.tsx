@@ -4,6 +4,7 @@ import { Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { PlayingCard } from "@/components/cards/playing-card";
 import { Avatar } from "@/components/ui/avatar";
+import { FaceVideo } from "./face-video";
 import { photoUrl } from "@/lib/photos";
 import { crownedNameClass, displayName, isCrowned } from "@/lib/players";
 import { Chip } from "@/components/ui/chip";
@@ -39,6 +40,10 @@ export type SeatProps = {
   deadline: number | null;
   canSit: boolean;
   onSit: () => void;
+  /** Live face cam, shown in place of the avatar. */
+  face?: MediaStream | null;
+  /** Tapping a face shows it large. */
+  onFace?: () => void;
 };
 
 /** Seconds left and fraction remaining of the turn, updated a few times a second. */
@@ -151,13 +156,25 @@ export function Seat(props: SeatProps) {
         )}
       >
         <span className="relative shrink-0">
-          <Avatar
-            avatar={seat.profiles?.avatar ?? "spade"}
-            crowned={crowned}
-            photo={seat.profiles?.photo ?? photoUrl(seat.profiles?.avatar_path)}
-            size="sm"
-            className="size-7 sm:size-9"
-          />
+          {props.face ? (
+            <button
+              type="button"
+              onClick={props.onFace}
+              aria-label={`Show ${name}'s camera larger`}
+              className="block size-11 overflow-hidden rounded-md bg-ink-950 ring-1 ring-accent-400/60 sm:size-15"
+              data-face={props.seatNo}
+            >
+              <FaceVideo stream={props.face} mirrored={isMe} />
+            </button>
+          ) : (
+            <Avatar
+              avatar={seat.profiles?.avatar ?? "spade"}
+              crowned={crowned}
+              photo={seat.profiles?.photo ?? photoUrl(seat.profiles?.avatar_path)}
+              size="sm"
+              className="size-7 sm:size-9"
+            />
+          )}
           {props.online === false && (
             <span
               title="Disconnected"
