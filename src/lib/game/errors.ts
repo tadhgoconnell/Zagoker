@@ -32,6 +32,8 @@ const known: [pattern: string, code: string, status: number, message: string][] 
   ["casino_rounds_one_active", "round_in_progress", 409, "Finish the hand you are playing first."],
   ["invalid_bet", "invalid_bet", 400, "Bets must be between 10 and 5,000 chips."],
   ["no_round", "no_round", 409, "There is no hand in play. Place a bet to deal."],
+  ["invalid_bots", "invalid_bots", 400, "Bots can be added 1 to 8 at a time, at difficulty 7 to 10."],
+  ["not_a_bot", "not_a_bot", 409, "That seat is not a bot."],
   ["violates check constraint", "invalid_settings", 400, "Those table settings are not allowed."],
 ];
 

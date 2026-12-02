@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { PlayingCard } from "@/components/cards/playing-card";
 import { Avatar } from "@/components/ui/avatar";
@@ -39,6 +39,10 @@ export type SeatProps = {
   deadline: number | null;
   canSit: boolean;
   onSit: () => void;
+  /** A bot's difficulty (7 to 10); null for players. */
+  botLevel?: number | null;
+  /** Host only: send this bot away. */
+  onRemoveBot?: () => void;
 };
 
 /** Seconds left and fraction remaining of the turn, updated a few times a second. */
@@ -173,6 +177,29 @@ export function Seat(props: SeatProps) {
             {formatChipsCompact(stack)}
           </span>
         </span>
+        {/* Bots are marked as such; the host can send one away from here. */}
+        {props.botLevel != null &&
+          (props.onRemoveBot ? (
+            <button
+              type="button"
+              onClick={props.onRemoveBot}
+              aria-label={`Remove ${name} from the table`}
+              title="Remove this bot"
+              className="absolute -top-2.5 -right-2 flex items-center gap-0.5 rounded-full border border-ink-500 bg-ink-700 px-1.5 py-px text-[9px] font-bold tracking-wider text-cream uppercase hover:border-danger hover:text-danger"
+              data-bot-remove={props.seatNo}
+            >
+              Bot {props.botLevel}
+              <X className="size-2.5" aria-hidden="true" />
+            </button>
+          ) : (
+            <span
+              className="absolute -top-2.5 -right-2 rounded-full border border-ink-500 bg-ink-700 px-1.5 py-px text-[9px] font-bold tracking-wider text-mist uppercase"
+              title={`A computer player, difficulty ${props.botLevel}`}
+              data-bot={props.seatNo}
+            >
+              Bot {props.botLevel}
+            </span>
+          ))}
         {countdown && (
           <span
             aria-hidden="true"

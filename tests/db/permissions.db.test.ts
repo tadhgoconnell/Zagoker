@@ -94,6 +94,7 @@ describe.skipIf(!ADMIN_URL)("database permission audit", () => {
       "anon public.get_leaderboard",
       "anon public.get_player_profile",
       // Player functions: each acts only on the caller.
+      "authenticated public.add_bots",
       "authenticated public.can_view_table",
       "authenticated public.casino_load",
       "authenticated public.casino_settle",
@@ -115,6 +116,7 @@ describe.skipIf(!ADMIN_URL)("database permission audit", () => {
       "authenticated public.join_table",
       "authenticated public.leave_table",
       "authenticated public.mark_table_active",
+      "authenticated public.remove_bot",
       "authenticated public.send_chat_message",
       "authenticated public.sit_in",
     ]);

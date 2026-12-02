@@ -96,7 +96,7 @@ async function load(tableId: string) {
   const [r] = await server("select game_load($1,$2) as data", [KEY, tableId]);
   return r.data as {
     table: { hand_number: number; dealer_seat: number | null; small_blind: string; big_blind: string };
-    seats: { seat_no: number; user_id: string; stack: number; status: string }[];
+    seats: { seat_no: number; user_id: string | null; player_id: string; bot_level: number | null; bot_style: string | null; stack: number; status: string }[];
     hand: { id: string; version: number; state: HandState } | null;
   };
 }
@@ -105,7 +105,7 @@ async function load(tableId: string) {
 async function start(tableId: string, seed = 1) {
   const data = await load(tableId);
   const players = data.seats.filter((s) => s.status === "active" && s.stack > 0)
-    .map((s) => ({ seat: s.seat_no, id: s.user_id, stack: Number(s.stack) }));
+    .map((s) => ({ seat: s.seat_no, id: s.player_id, stack: Number(s.stack) }));
   const state = startHand({
     smallBlind: Number(data.table.small_blind),
     bigBlind: Number(data.table.big_blind),
@@ -558,7 +558,7 @@ describe.skipIf(!ADMIN_URL)("tables, hands and chip settlement (database)", () =
       // The server cannot deal a sitting-out player in, even if it tried.
       const forced = startHand({
         smallBlind: 50, bigBlind: 100, dealerSeat: 0, randomInt: seededRandomInt(1),
-        players: (await load(t.id)).seats.map((s) => ({ seat: s.seat_no, id: s.user_id, stack: Number(s.stack) })),
+        players: (await load(t.id)).seats.map((s) => ({ seat: s.seat_no, id: s.player_id, stack: Number(s.stack) })),
       });
       await expect(server("select game_start_hand($1,$2,1,$3,$3)", [KEY, t.id, JSON.stringify(forced)])).rejects.toThrow(/seat_mismatch/);
 
@@ -900,6 +900,83 @@ describe.skipIf(!ADMIN_URL)("tables, hands and chip settlement (database)", () =
       await expect(rpc("dave", "select * from private.casino_rounds")).rejects.toThrow(/permission denied/);
       await expect(rpc("dave", "select casino_load('guess', $1)", [users.dave])).rejects.toThrow(/forbidden/);
       expect(await ledgerDrift()).toBe(0);
+    });
+  });
+  describe("bots at live tables (house funded)", () => {
+    const seats = (tableId: string) =>
+      pool.query("select seat_no, user_id, bot_id, bot_level, bot_style, bot_name, stack, status from table_seats where table_id=$1 order by seat_no", [tableId]).then((r) => r.rows);
+
+    it("only the host seats bots, at difficulty 7 to 10, in free seats, with the buy-in", async () => {
+      await reset();
+      const t = await createTable("alice", { max: 4, buyIn: 2000 });
+      await join("alice", t.id);
+      await expect(rpc("bob", "select add_bots($1,1,8)", [t.id])).rejects.toThrow(/not_table_owner/);
+      await expect(rpc("alice", "select add_bots($1,1,6)", [t.id])).rejects.toThrow(/invalid_bots/);
+      await expect(rpc("alice", "select add_bots($1,1,11)", [t.id])).rejects.toThrow(/invalid_bots/);
+      await expect(rpc("alice", "select add_bots($1,0,8)", [t.id])).rejects.toThrow(/invalid_bots/);
+      expect((await rpc("alice", "select add_bots($1,8,9) as n", [t.id]))[0].n).toBe(3); // only 3 seats left
+      await expect(rpc("alice", "select add_bots($1,1,9)", [t.id])).rejects.toThrow(/table_full/);
+
+      const bots = (await seats(t.id)).filter((s) => s.bot_id);
+      expect(bots.map((b) => b.bot_name)).toEqual(["Prefect #1", "Prefect #2", "Prefect #3"]);
+      expect(new Set(bots.map((b) => b.bot_style)).size).toBe(3);
+      expect(bots.every((b) => Number(b.stack) === 2000 && b.bot_level === 9 && b.user_id === null)).toBe(true);
+      // No balance was touched: bots come from the house.
+      expect(await chipsOf("alice")).toBe(8000);
+      expect(await one<number>("select count(*)::int from chip_transactions where kind <> 'signup_bonus'")).toBe(1);
+
+      // The database refuses half-player, half-bot or weak bot seats outright.
+      await expect(pool.query("update table_seats set bot_level = 5 where table_id=$1 and bot_id is not null", [t.id])).rejects.toThrow(/table_seats_player_or_bot/);
+      await expect(pool.query("update table_seats set bot_id = gen_random_uuid() where table_id=$1 and user_id is not null", [t.id])).rejects.toThrow(/table_seats_player_or_bot/);
+    });
+
+    it("hands with bots settle; players keep what they win; bots have no balance, ledger or stats", async () => {
+      await reset();
+      const t = await createTable("alice", { buyIn: 2000 });
+      await join("alice", t.id);
+      await rpc("alice", "select add_bots($1,2,8)", [t.id]);
+      for (let seed = 1; seed <= 6; seed++) {
+        const { handId, state } = await start(t.id, seed);
+        await playOut(handId, state);
+        // Every hand still conserves chips at the table: 3 x 2000 between them.
+        expect(Number(await one("select sum(stack) from table_seats where table_id=$1", [t.id]))).toBe(6000);
+      }
+      const aliceStack = Number(await one("select stack from table_seats where user_id=$1", [users.alice]));
+      expect(await one("select hands_played from player_stats where user_id=$1", [users.alice])).toBe(6);
+      expect(await one<number>("select count(*)::int from player_stats ps join table_seats s on s.bot_id = ps.user_id")).toBe(0);
+
+      // Closing pays the player; the bots' chips simply go back to the house.
+      await rpc("alice", "select close_table($1)", [t.id]);
+      expect(await chipsOf("alice")).toBe(8000 + aliceStack);
+      expect(await one<number>("select count(*)::int from table_seats")).toBe(0);
+      const drift = await one<number>(`select count(*)::int from profiles p
+        where chips <> (select coalesce(sum(amount),0) from chip_transactions c where c.user_id = p.id)`);
+      expect(drift).toBe(0);
+      const board = await rpc("bob", "select * from get_leaderboard('chips', 50)");
+      expect(board.some((r) => String(r.username).startsWith("Prefect"))).toBe(false);
+    });
+
+    it("the host removes a bot: at once between hands, after the hand during one", async () => {
+      await reset();
+      const t = await createTable("alice", { buyIn: 2000 });
+      await join("alice", t.id);
+      await join("bob", t.id);
+      await rpc("alice", "select add_bots($1,2,7)", [t.id]);
+      const [b1, b2] = (await seats(t.id)).filter((s) => s.bot_id).map((s) => s.seat_no);
+      await expect(rpc("bob", "select remove_bot($1,$2)", [t.id, b1])).rejects.toThrow(/not_table_owner/);
+      const aliceSeat = (await seats(t.id)).find((s) => s.user_id === users.alice).seat_no;
+      await expect(rpc("alice", "select remove_bot($1,$2)", [t.id, aliceSeat])).rejects.toThrow(/not_a_bot/);
+
+      expect((await rpc("alice", "select remove_bot($1,$2) as r", [t.id, b1]))[0].r).toBe("left");
+      expect((await seats(t.id)).some((s) => s.seat_no === b1)).toBe(false);
+
+      const { handId, state } = await start(t.id, 3);
+      expect((await rpc("alice", "select remove_bot($1,$2) as r", [t.id, b2]))[0].r).toBe("leaving");
+      await playOut(handId, state);
+      expect((await seats(t.id)).some((s) => s.seat_no === b2)).toBe(false);
+      // Removing bots never touches players' balances: only their buy-ins left them.
+      expect(await chipsOf("alice")).toBe(8000);
+      expect(await chipsOf("bob")).toBe(8000);
     });
   });
 });

@@ -21,6 +21,8 @@ type Props = {
   onSit: (seatNo: number) => void;
   /** Rendered in the middle of the felt when no hand is running. */
   centerMessage: React.ReactNode;
+  /** Host only: send the bot in this seat away. */
+  onRemoveBot?: (seatNo: number) => void;
 };
 
 /**
@@ -32,7 +34,7 @@ function seatPosition(index: number, total: number, rx = 50, ry = 50) {
   return { x: 50 + rx * Math.cos(angle), y: 50 + ry * Math.sin(angle) };
 }
 
-export function PokerTable({ snapshot, online, deadline, onSit, centerMessage }: Props) {
+export function PokerTable({ snapshot, online, deadline, onSit, centerMessage, onRemoveBot }: Props) {
   const { table, seats, hand, mySeat } = snapshot;
   const total = table.max_players;
   const anchor = mySeat ?? 0;
@@ -159,7 +161,7 @@ export function PokerTable({ snapshot, online, deadline, onSit, centerMessage }:
               x={pos.x}
               y={pos.y}
               seat={seat}
-              player={seat && player && player.id === seat.user_id ? player : null}
+              player={seat && player && player.id === (seat.user_id ?? seat.bot_id) ? player : null}
               handOver={handOver}
               isMe={seatNo === mySeat}
               isTurn={!handOver && hand?.toActSeat === seatNo}
@@ -172,7 +174,9 @@ export function PokerTable({ snapshot, online, deadline, onSit, centerMessage }:
                   : null
               }
               badges={badges}
-              online={seat && online ? online.has(seat.user_id) : null}
+              online={seat?.user_id && online ? online.has(seat.user_id) : null}
+              botLevel={seat?.bot_id ? (seat.bot_level ?? null) : null}
+              onRemoveBot={seat?.bot_id && onRemoveBot ? () => onRemoveBot(seatNo) : undefined}
               deadline={deadline}
               canSit={mySeat === null}
               onSit={() => onSit(seatNo)}

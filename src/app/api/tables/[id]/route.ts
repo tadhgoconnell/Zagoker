@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 import { api, tableIdFrom, unwrap } from "@/lib/api/http";
 import { GameError } from "@/lib/game/errors";
+import { botAvatar } from "@/lib/game/bot-seats";
 import { personalHandView } from "@/lib/game/service";
 
 /**
@@ -22,7 +23,7 @@ export function GET(request: NextRequest, ctx: RouteContext<"/api/tables/[id]">)
     const [seats, state] = await Promise.all([
       supabase
         .from("table_seats")
-        .select("seat_no, user_id, stack, status, profiles(username, avatar, avatar_path)")
+        .select("seat_no, user_id, bot_id, bot_name, bot_style, bot_level, stack, status, profiles(username, avatar, avatar_path)")
         .eq("table_id", tableId)
         .order("seat_no"),
       supabase
@@ -32,7 +33,10 @@ export function GET(request: NextRequest, ctx: RouteContext<"/api/tables/[id]">)
         .maybeSingle(),
     ]);
 
-    const seatRows = unwrap(seats) ?? [];
+    // Bots get a name and picture in the same shape as a player's profile.
+    const seatRows = (unwrap(seats) ?? []).map((s) =>
+      s.bot_id ? { ...s, profiles: { username: s.bot_name ?? "Bot", avatar: botAvatar(s.bot_style), avatar_path: null } } : s,
+    );
     const stateRow = unwrap(state);
     const mySeat = seatRows.find((s) => s.user_id === user.id) ?? null;
     // The screen asks for this every few seconds while it is open: that tells
