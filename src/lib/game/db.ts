@@ -37,7 +37,12 @@ export type TableRow = {
 
 export type SeatRow = {
   seat_no: number;
-  user_id: string;
+  /** The player's account, or null for a bot. */
+  user_id: string | null;
+  /** The id this seat plays under: the account id, or the bot's id. */
+  player_id: string;
+  bot_level: number | null;
+  bot_style: string | null;
   stack: number;
   status: "active" | "sitting_out" | "leaving";
 };

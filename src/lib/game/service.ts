@@ -10,6 +10,7 @@ import {
   type HandView,
   type PlayerAction,
 } from "@/lib/poker";
+import { botStyles, decideBotAction } from "@/lib/poker/bots";
 import { secureRandomInt } from "@/lib/poker/secure-random";
 import {
   abortHand,
@@ -26,6 +27,8 @@ import { PAUSE_AFTER_FOLD_MS, TURN_SECONDS } from "./timing";
 const ABANDONED_AFTER_MS = 3 * 60 * 1000;
 /** Allowance for clock differences before a timeout is accepted. */
 const TIMEOUT_GRACE_MS = 500;
+/** A bot waits at least this long before acting (browsers ask after 1 to 3 s). */
+export const BOT_MIN_THINK_MS = 900;
 
 const deadlineFor = (state: HandState) =>
   state.result ? null : new Date(Date.now() + TURN_SECONDS * 1000).toISOString();
@@ -110,7 +113,7 @@ export async function startHandAtTable(tableId: string, userId: string): Promise
 
   const players = data.seats
     .filter((s) => s.status === "active" && s.stack > 0)
-    .map((s) => ({ seat: s.seat_no, id: s.user_id, stack: Number(s.stack) }));
+    .map((s) => ({ seat: s.seat_no, id: s.player_id, stack: Number(s.stack) }));
   if (players.length < 2) {
     throw new GameError("not_enough_players", 409, "At least two players with chips are needed.");
   }
@@ -190,11 +193,55 @@ export async function timeoutTurn(tableId: string, clientVersion: number): Promi
   }
 
   const seat = hand.state.toActSeat;
+  const bot = data.seats.find((s) => s.seat_no === seat && s.user_id === null);
+  if (bot) {
+    // Nobody asked the bot to move in time: it plays now, and never sits out.
+    await save(data, botPlays(hand.state, bot, data));
+    return;
+  }
   const player = hand.state.players.find((p) => p.seat === seat)!;
   let next = applyAction(hand.state, seat, getTimeoutAction(hand.state, seat));
   next = autoActForAbsent(next, data, [seat]);
   await save(data, next);
   await setSittingOut(tableId, player.id);
+}
+
+/** The bot in `seat` decides, seeing only what a player in its seat would see. */
+function botPlays(state: HandState, seat: LoadedTable["seats"][number], data: LoadedTable): HandState {
+  const style = botStyles.find((b) => b.key === seat.bot_style) ?? botStyles[0];
+  const view = toPlayerView(state, seat.seat_no);
+  let next: HandState;
+  try {
+    next = applyAction(state, seat.seat_no, decideBotAction(view, seat.seat_no, style, seat.bot_level ?? 7, secureRandomInt));
+  } catch (e) {
+    // Should not happen; a bot must never stall the table.
+    if (!(e instanceof PokerError)) throw e;
+    next = applyAction(state, seat.seat_no, getTimeoutAction(state, seat.seat_no));
+  }
+  return autoActForAbsent(next, data);
+}
+
+/**
+ * Plays a bot's turn. Any signed-in browser at the table may ask, after a
+ * short pause; the server checks it really is a bot's turn, that the bot has
+ * "thought" for long enough, and that the request is for the current
+ * version, so duplicate requests from several browsers change nothing.
+ */
+export async function botMove(tableId: string, clientVersion: number): Promise<void> {
+  const data = await mustLoad(tableId);
+  if (await abortIfAbandoned(data)) {
+    throw new GameError("hand_aborted", 409, "That hand was cancelled. Chips have been returned.");
+  }
+  const hand = data.hand;
+  if (!hand || hand.state.toActSeat === null) throw new GameError("no_hand", 409, "There is no hand in progress.");
+  if (hand.version !== clientVersion) throw new GameError("stale", 409, "The game has moved on. Refreshing.");
+  const seat = data.seats.find((s) => s.seat_no === hand.state.toActSeat);
+  if (!seat || seat.user_id !== null || seat.status !== "active") {
+    throw new GameError("not_bot_turn", 409, "It is not a bot's turn.");
+  }
+  const turnStarted = data.turn_deadline ? new Date(data.turn_deadline).getTime() - TURN_SECONDS * 1000 : 0;
+  if (Date.now() - turnStarted < BOT_MIN_THINK_MS) throw new GameError("too_soon", 409, "The bot is still thinking.");
+  await save(data, botPlays(hand.state, seat, data));
 }
 
 /**

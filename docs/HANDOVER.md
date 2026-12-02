@@ -221,6 +221,22 @@ multiplayer tables are a planned later feature (owner's choice).
 Tests: `lib/casino/casino.test.ts`, the casino block in
 `tests/db/game.db.test.ts`, live `tests/e2e/casino.e2e.cjs`.
 
+### Bots at live tables
+
+Host only (`add_bots`/`remove_bot`, top-bar **Bots** button; a bot seat's
+"BOT n ×" badge removes it). Difficulty 7–10 only (owner's choice, limits
+farming), 1–8 at a time into free seats. **House funded** (owner's choice):
+a bot sits down with the buy-in made from nothing, and its chips vanish when
+it leaves or the table closes; players keep what they win from bots. A seat
+is a player (`user_id`) or a bot (`bot_id`, `bot_level`, `bot_style`,
+`bot_name`), enforced by `table_seats_player_or_bot`; hands use
+`coalesce(user_id, bot_id)` as the player id. Bots have no balance, ledger,
+stats or leaderboard row. Turns: every browser at the table asks
+`POST /api/tables/:id/bot-move` after 1–3 s; the server (`botMove` in
+`lib/game/service.ts`) checks it's a bot's turn, ≥0.9 s since the turn
+began and the version, then plays `decideBotAction` seeing only the bot's
+cards. A turn nobody asks for is played by the normal timeout path.
+
 ### Other features
 
 Table chat (uncensored, plain text, 5 msgs / 10 s, 500 chars), leaderboard
@@ -262,6 +278,8 @@ sent 23 Nov 2026):
    auto-delete in `table_maintenance()` (safe to run twice; run 27 Nov 2026)
 8. `20261127000001_casino.sql` blackjack/roulette rounds, `casino_*`
    functions, ledger kinds `casino_bet`/`casino_payout` (safe to run twice)
+9. `20261129000001_face_cam.sql` (branch `face-cam`; run 29 Nov 2026)
+10. `20261202000001_table_bots.sql` bots at live tables (safe to run twice)
 
 The Supabase SQL editor checks statements with a stricter parser before
 running them: write one role per `grant`/`revoke` (`from anon;` then

@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Copy, DoorOpen, Link2, Lock, MessageSquare, Trash2, Wifi, WifiOff, X } from "lucide-react";
+import { Bot, Check, Copy, DoorOpen, Link2, Lock, MessageSquare, Trash2, Wifi, WifiOff, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
@@ -14,6 +14,7 @@ import { displayName } from "@/lib/players";
 import { cn, formatChips } from "@/lib/utils";
 import { ActionBar } from "./action-bar";
 import { HandLog } from "./hand-log";
+import { AddBotsDialog } from "./add-bots-dialog";
 import { PokerTable } from "./poker-table";
 import { TableChat, useTableChat } from "./table-chat";
 import { useTable } from "./use-table";
@@ -70,7 +71,9 @@ export function TableClient({ tableId, userId }: { tableId: string; userId: stri
   const me = snapshot?.seats.find((s) => s.seat_no === mySeat) ?? null;
   const handRunning = !!hand && !hand.result;
   const ready = snapshot?.seats.filter((s) => s.status === "active" && s.stack > 0).length ?? 0;
+  const freeSeats = table ? table.max_players - (snapshot?.seats.length ?? 0) : 0;
   const isHost = table?.owner_id === userId;
+  const [botsOpen, setBotsOpen] = useState(false);
   const gameStarted = (snapshot?.handNumber ?? 0) > 0;
 
   // --- "Your turn" in the browser tab, so it is noticed from another tab. ---
@@ -100,6 +103,28 @@ export function TableClient({ tableId, userId }: { tableId: string; userId: stri
     }, wait);
     return () => clearTimeout(t);
   }, [turnKey, deadline, url, refresh]);
+
+  // --- Bots: after a 1-3 s "think", ask the server to play the bot whose turn it is. ---
+  // Every browser at the table may ask; the server plays the bot once and
+  // turns away the duplicates (they are for a version that has moved on).
+  const botToAct =
+    handRunning && snapshot!.seats.some((s) => s.seat_no === hand!.toActSeat && s.user_id === null && s.status === "active");
+  const botKey = botToAct ? turnKey : null;
+  useEffect(() => {
+    if (botKey === null) return;
+    const version = Number(botKey.split(":")[1]);
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const ask = async () => {
+      const res = await apiCall(`${url}/bot-move`, { version });
+      if (!res.ok && res.code === "too_soon") retry = setTimeout(ask, 700);
+      else void refresh();
+    };
+    const t = setTimeout(ask, 1000 + Math.random() * 2000);
+    return () => {
+      clearTimeout(t);
+      clearTimeout(retry);
+    };
+  }, [botKey, url, refresh]);
 
   // --- Automatic dealing: once the game is going, the next hand starts by itself. ---
   const autoDeal =
@@ -175,6 +200,25 @@ export function TableClient({ tableId, userId }: { tableId: string; userId: stri
     const res = await run("/leave");
     if (res.ok && res.data.result === "left") router.push(routes.lobby);
     else if (res.ok) setNotice("You will leave the table when this hand ends.", "info");
+  };
+
+  const addBots = async (count: number, level: number) => {
+    setBotsOpen(false);
+    const res = await run("/bots", { action: "add", count, level });
+    if (res.ok) setNotice(`${count === 1 ? "A bot sits" : `${count} bots sit`} down at difficulty ${level}.`, "info");
+  };
+
+  const removeBot = async (seat: number) => {
+    const name = displayName(snapshot?.seats.find((s) => s.seat_no === seat)?.profiles?.username);
+    const ok = await confirm({
+      title: `Remove ${name}?`,
+      body: handRunning
+        ? "It folds when its turn comes and leaves when this hand ends. Its chips go back to the house."
+        : "It leaves the table now. Its chips go back to the house.",
+      confirmLabel: "Remove bot",
+      danger: true,
+    });
+    if (ok) await run("/bots", { action: "remove", seat });
   };
 
   const closeTable = async () => {
@@ -275,6 +319,15 @@ export function TableClient({ tableId, userId }: { tableId: string; userId: stri
       data-hand-version={hand?.version ?? -1}
     >
       {dialog}
+      {isHost && (
+        <AddBotsDialog
+          open={botsOpen}
+          freeSeats={freeSeats}
+          buyIn={formatChips(table.buy_in)}
+          onAdd={(count, level) => void addBots(count, level)}
+          onClose={() => setBotsOpen(false)}
+        />
+      )}
 
       {/* Top bar */}
       <div className="flex items-center gap-2 border-b border-ink-700 bg-ink-950 px-3 py-2 sm:gap-3 sm:px-5">
@@ -327,6 +380,20 @@ export function TableClient({ tableId, userId }: { tableId: string; userId: stri
           {unread && <span className="absolute top-1.5 right-2 size-2 rounded-full bg-accent-400" />}
         </Button>
         {isHost && (
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={busy || freeSeats === 0}
+            onClick={() => setBotsOpen(true)}
+            className="px-3"
+            aria-label="Add bots"
+            data-add-bots-open
+          >
+            <Bot className="size-4" />
+            <span className="hidden md:inline">Bots</span>
+          </Button>
+        )}
+        {isHost && (
           <Button variant="ghost" size="sm" disabled={busy} onClick={closeTable} className="px-3" aria-label="Delete table">
             <Trash2 className="size-4" />
             <span className="hidden md:inline">Delete table</span>
@@ -353,6 +420,7 @@ export function TableClient({ tableId, userId }: { tableId: string; userId: stri
             deadline={deadline}
             onSit={(seat) => run("/join", { seat })}
             centerMessage={centerMessage}
+            onRemoveBot={isHost ? (seat) => void removeBot(seat) : undefined}
           />
         </div>
         <aside

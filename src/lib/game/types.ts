@@ -19,7 +19,13 @@ export type TableInfo = {
 
 export type SeatInfo = {
   seat_no: number;
-  user_id: string;
+  /** The player's account, or null for a bot. */
+  user_id: string | null;
+  /** Bots only: their id (it is their player id in the hand), name, style and difficulty. */
+  bot_id?: string | null;
+  bot_name?: string | null;
+  bot_style?: string | null;
+  bot_level?: number | null;
   stack: number;
   status: "active" | "sitting_out" | "leaving";
   profiles: { username: string; avatar: AvatarKey; avatar_path?: string | null; photo?: string | null } | null;
