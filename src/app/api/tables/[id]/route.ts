@@ -13,14 +13,9 @@ export function GET(request: NextRequest, ctx: RouteContext<"/api/tables/[id]">)
   return api(request, async ({ user, supabase }) => {
     const tableId = tableIdFrom((await ctx.params).id);
 
-    const table = unwrap(
-      await supabase.from("poker_tables").select("*").eq("id", tableId).maybeSingle(),
-    );
-    if (!table || table.status !== "open") {
-      throw new GameError("table_not_found", 404, "This table does not exist or has closed.");
-    }
-
-    const [seats, state] = await Promise.all([
+    // All three at once: the table check only decides the "not found" answer.
+    const [tableRes, seats, state] = await Promise.all([
+      supabase.from("poker_tables").select("*").eq("id", tableId).maybeSingle(),
       supabase
         .from("table_seats")
         .select("seat_no, user_id, bot_id, bot_name, bot_style, bot_level, stack, status, profiles(username, avatar, avatar_path)")
@@ -32,6 +27,10 @@ export function GET(request: NextRequest, ctx: RouteContext<"/api/tables/[id]">)
         .eq("table_id", tableId)
         .maybeSingle(),
     ]);
+    const table = unwrap(tableRes);
+    if (!table || table.status !== "open") {
+      throw new GameError("table_not_found", 404, "This table does not exist or has closed.");
+    }
 
     // Bots get a name and picture in the same shape as a player's profile.
     const seatRows = (unwrap(seats) ?? []).map((s) =>

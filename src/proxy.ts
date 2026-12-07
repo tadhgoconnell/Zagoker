@@ -71,7 +71,10 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    // Everything except static assets, image files and Vercel's analytics endpoints.
-    "/((?!_next/static|_next/image|_vercel|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
+    // Pages only. Not static assets, image files or Vercel's analytics
+    // endpoints, and not /api: every API route checks the login itself (and
+    // saves a refreshed one), so checking here too cost each game move an
+    // extra round trip to Supabase.
+    "/((?!api/|_next/static|_next/image|_vercel|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
   ],
 };
