@@ -8,7 +8,7 @@ import { routes } from "@/config/site";
 import { logoutAction } from "@/lib/auth/actions";
 import { getCurrentUser } from "@/lib/auth/session";
 import { crownedNameClass, displayName, isCrowned } from "@/lib/players";
-import { formatChips } from "@/lib/utils";
+import { cn, formatChips } from "@/lib/utils";
 
 /** Right-hand side of the header. Reads the session, so it streams in. */
 export async function HeaderAuth() {
@@ -43,10 +43,15 @@ export async function HeaderAuth() {
         </Link>
         <Link
           href={routes.profile}
-          className="flex h-9 items-center gap-2 rounded-lg pr-3 pl-1 text-sm font-medium text-cream hover:bg-ink-700"
+          aria-label={`Your profile: ${displayName(user.username)}`}
+          title={displayName(user.username)}
+          className="flex h-9 items-center gap-2 rounded-lg pr-1 pl-1 text-sm font-medium text-cream hover:bg-ink-700 xl:pr-3"
         >
           <Avatar avatar={user.avatar} photo={user.photo} crowned={isCrowned(user.username)} size="sm" className="size-7" />
-          <span className={isCrowned(user.username) ? crownedNameClass : undefined}>{displayName(user.username)}</span>
+          {/* The top bar is full below 1280px wide: the picture alone there, and a long name cut short above. */}
+          <span className={cn("hidden max-w-32 truncate xl:inline", isCrowned(user.username) && crownedNameClass)}>
+            {displayName(user.username)}
+          </span>
         </Link>
         {user.isGuest ? (
           // Logging out would abandon a guest's chips, so offer saving instead.

@@ -14,11 +14,11 @@ export function LogoMark({ className }: { className?: string }) {
   );
 }
 
-export function Logo({ className }: { className?: string }) {
+export function Logo({ className, href = routes.home }: { className?: string; href?: string }) {
   return (
     <Link
-      href={routes.home}
-      aria-label={`${siteConfig.name} home`}
+      href={href}
+      aria-label={href === routes.lobby ? `${siteConfig.name}: lobby` : `${siteConfig.name} home`}
       className={cn("inline-flex items-center gap-2", className)}
     >
       <LogoMark />

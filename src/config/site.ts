@@ -41,10 +41,11 @@ export const routes = {
 } as const;
 
 export const mainNav = [
-  { label: "Lobby", href: routes.lobby },
   { label: "Practice", href: routes.practice },
   { label: "Blackjack", href: routes.blackjack },
   { label: "Roulette", href: routes.roulette },
   { label: "Leaderboard", href: routes.leaderboard },
-  { label: "How it works", href: "/#how-it-works" },
+  { label: "Hand rankings", href: routes.handRankings },
+  // A section of the home page: in the footer and the menu, not the top bar.
+  { label: "How it works", href: "/#how-it-works", topBar: false },
 ] as const;

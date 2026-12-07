@@ -79,9 +79,14 @@ export function LobbyClient({ chips }: { chips: number }) {
           <div className="mb-4 flex items-center justify-between gap-3">
             <h2 id="public-tables" className="scroll-mt-24 text-lg font-semibold">Public tables</h2>
             {!creating && (
-              <Button size="sm" onClick={() => setCreating(true)}>
-                <Plus className="size-4" /> Create table
-              </Button>
+              <div className="flex items-center gap-2">
+                <span className="hidden rounded-full border border-accent-400/50 px-2 py-0.5 text-[11px] font-semibold text-accent-300 sm:inline">
+                  New: add bots
+                </span>
+                <Button size="sm" onClick={() => setCreating(true)}>
+                  <Plus className="size-4" /> Create table
+                </Button>
+              </div>
             )}
           </div>
 
