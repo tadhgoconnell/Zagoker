@@ -47,7 +47,7 @@ export async function HeaderAuth() {
           title={displayName(user.username)}
           className="flex h-9 items-center gap-2 rounded-lg pr-1 pl-1 text-sm font-medium text-cream hover:bg-ink-700 xl:pr-3"
         >
-          <Avatar avatar={user.avatar} photo={user.photo} crowned={isCrowned(user.username)} size="sm" className="size-7" />
+          <Avatar avatar={user.avatar} photo={user.photo} crowned={isCrowned(user.username)} username={user.username} size="sm" className="size-7" />
           {/* The top bar is full below 1280px wide: the picture alone there, and a long name cut short above. */}
           <span className={cn("hidden max-w-32 truncate xl:inline", isCrowned(user.username) && crownedNameClass)}>
             {displayName(user.username)}

@@ -52,7 +52,7 @@ async function Player({ params }: { params: PageProps<"/players/[username]">["pa
   return (
     <div className="animate-fade-up space-y-6">
       <Panel className="flex flex-col items-center gap-6 p-6 text-center sm:flex-row sm:p-8 sm:text-left">
-        <Avatar avatar={isAvatarKey(data.avatar) ? data.avatar : defaultAvatar} photo={photoUrl(data.avatar_path)} crowned={isCrowned(data.username)} size="xl" />
+        <Avatar avatar={isAvatarKey(data.avatar) ? data.avatar : defaultAvatar} photo={photoUrl(data.avatar_path)} crowned={isCrowned(data.username)} username={data.username} size="xl" />
         <div className="min-w-0 flex-1">
           <h1 className={cn("truncate font-display text-3xl font-extrabold tracking-tight sm:text-4xl", isCrowned(data.username) && crownedNameClass)}>
             {displayName(data.username)}

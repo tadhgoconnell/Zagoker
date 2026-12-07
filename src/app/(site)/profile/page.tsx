@@ -97,7 +97,7 @@ async function Profile({
       )}
 
       <Panel className="flex flex-col items-center gap-6 p-6 text-center sm:flex-row sm:p-8 sm:text-left">
-        <Avatar avatar={user.avatar} photo={user.photo} crowned={isCrowned(user.username)} size="xl" />
+        <Avatar avatar={user.avatar} photo={user.photo} crowned={isCrowned(user.username)} username={user.username} size="xl" />
         <div className="min-w-0 flex-1">
           <h1 className="truncate font-display text-3xl font-extrabold tracking-tight sm:text-4xl">
             <span className={isCrowned(user.username) ? crownedNameClass : undefined}>{displayName(user.username)}</span>

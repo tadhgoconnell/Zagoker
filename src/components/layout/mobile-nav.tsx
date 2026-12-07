@@ -59,7 +59,7 @@ export function MobileNav({ user }: { user: NavUser | null }) {
               onClick={close}
               className="mb-4 flex items-center gap-3 rounded-xl border border-ink-600 bg-ink-900 p-4"
             >
-              <Avatar avatar={user.avatar} photo={user.photo} crowned={isCrowned(user.username)} />
+              <Avatar avatar={user.avatar} photo={user.photo} crowned={isCrowned(user.username)} username={user.username} />
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-semibold text-cream">
                   <span className={isCrowned(user.username) ? crownedNameClass : undefined}>{displayName(user.username)}</span>

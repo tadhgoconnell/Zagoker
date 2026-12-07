@@ -158,6 +158,7 @@ export function Seat(props: SeatProps) {
           <Avatar
             avatar={seat.profiles?.avatar ?? "spade"}
             crowned={crowned}
+            username={seat.profiles?.username}
             photo={seat.profiles?.photo ?? photoUrl(seat.profiles?.avatar_path)}
             size="sm"
             className="size-7 sm:size-9"

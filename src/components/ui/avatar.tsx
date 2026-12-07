@@ -1,6 +1,7 @@
 import type { AvatarKey } from "@/config/avatars";
 import { seeded, shadeHex } from "@/lib/lowpoly";
 import { cn } from "@/lib/utils";
+import { MedalBadge } from "./medal";
 
 /**
  * Avatars are generated low-poly gems: each preset has its own colour and
@@ -62,12 +63,21 @@ const sizes = {
   xl: "size-24",
 };
 
-export function Avatar({ crowned, ...props }: AvatarProps & { crowned?: boolean }) {
-  if (!crowned) return <AvatarImage {...props} />;
+export function Avatar({
+  crowned,
+  username,
+  ...props
+}: AvatarProps & {
+  crowned?: boolean;
+  /** Whose picture this is: the top three by chips wear a medal. */
+  username?: string | null;
+}) {
+  if (!crowned && !username) return <AvatarImage {...props} />;
   return (
-    <span className="relative inline-flex shrink-0" data-crowned>
+    <span className="relative inline-flex shrink-0" data-crowned={crowned || undefined}>
       <AvatarImage {...props} />
-      <Crown />
+      {crowned && <Crown />}
+      {username && <MedalBadge username={username} />}
     </span>
   );
 }

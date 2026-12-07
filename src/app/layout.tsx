@@ -2,6 +2,8 @@ import { Analytics } from "@vercel/analytics/next";
 import type { Metadata, Viewport } from "next";
 import { Bricolage_Grotesque, Geist, Geist_Mono } from "next/font/google";
 import { SiteHeader } from "@/components/layout/site-header";
+import { MedalsProvider } from "@/components/ui/medal";
+import { getMedalists } from "@/lib/medals";
 import { siteConfig } from "@/config/site";
 import "./globals.css";
 
@@ -40,13 +42,16 @@ export const viewport: Viewport = {
   colorScheme: "dark",
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default async function RootLayout({ children }: LayoutProps<"/">) {
+  // The top three by chips wear a medal on their picture everywhere.
+  const medalists = await getMedalists();
   return (
     <html
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} ${display.variable} h-full antialiased`}
     >
       <body className="flex min-h-full flex-col">
+        <MedalsProvider medalists={medalists}>
         <a
           href="#main"
           className="sr-only focus:not-sr-only focus:absolute focus:top-3 focus:left-3 focus:z-50 focus:rounded-full focus:bg-accent-400 focus:px-4 focus:py-2 focus:text-ink-950"
@@ -57,6 +62,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <main id="main" className="flex flex-1 flex-col">
           {children}
         </main>
+        </MedalsProvider>
         {/* Vercel Web Analytics: page views and visitors, no cookies. */}
         <Analytics />
       </body>
