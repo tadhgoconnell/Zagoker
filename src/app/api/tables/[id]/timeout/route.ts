@@ -3,6 +3,7 @@ import { z } from "zod";
 import { api, body, tableIdFrom, unwrap } from "@/lib/api/http";
 import { GameError } from "@/lib/game/errors";
 import { timeoutTurn } from "@/lib/game/service";
+import { loadTendencies } from "@/lib/game/tendencies";
 
 const schema = z.object({ version: z.number().int().min(0) });
 
@@ -21,6 +22,6 @@ export function POST(request: NextRequest, ctx: RouteContext<"/api/tables/[id]/t
     if (!visible) {
       throw new GameError("table_not_found", 404, "This table does not exist or has closed.");
     }
-    await timeoutTurn(tableId, input.version);
+    await timeoutTurn(tableId, input.version, () => loadTendencies(supabase, tableId));
   });
 }

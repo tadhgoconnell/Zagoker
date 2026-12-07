@@ -124,5 +124,6 @@ describe("personalities really differ", () => {
     expect(top("raise")).toBe("maniac");
     expect(top("fold")).toBe("rock");
     expect(top("call")).toBe("station");
-  }, 60_000);
+    // 2,400 hands of six bots that also read each other's bets: give it room.
+  }, 150_000);
 });

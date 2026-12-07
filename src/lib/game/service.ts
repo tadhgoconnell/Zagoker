@@ -11,6 +11,7 @@ import {
   type PlayerAction,
 } from "@/lib/poker";
 import { botStyles, decideBotAction } from "@/lib/poker/bots";
+import { bluffRate, type Tendencies } from "@/lib/poker/reads";
 import { secureRandomInt } from "@/lib/poker/secure-random";
 import {
   abortHand,
@@ -179,7 +180,12 @@ export async function playerAction(
  * client cannot time an opponent out early. The player is checked or folded
  * and marked as sitting out until they come back.
  */
-export async function timeoutTurn(tableId: string, clientVersion: number): Promise<void> {
+export async function timeoutTurn(
+  tableId: string,
+  clientVersion: number,
+  /** For a bot's turn: what the table has learnt about each player. */
+  loadTendencies: () => Promise<Tendencies> = async () => ({}),
+): Promise<void> {
   const data = await mustLoad(tableId);
   const hand = data.hand;
   if (!hand || hand.state.toActSeat === null) {
@@ -196,7 +202,7 @@ export async function timeoutTurn(tableId: string, clientVersion: number): Promi
   const bot = data.seats.find((s) => s.seat_no === seat && s.user_id === null);
   if (bot) {
     // Nobody asked the bot to move in time: it plays now, and never sits out.
-    await save(data, botPlays(hand.state, bot, data));
+    await save(data, botPlays(hand.state, bot, data, await loadTendencies()));
     return;
   }
   const player = hand.state.players.find((p) => p.seat === seat)!;
@@ -207,12 +213,14 @@ export async function timeoutTurn(tableId: string, clientVersion: number): Promi
 }
 
 /** The bot in `seat` decides, seeing only what a player in its seat would see. */
-function botPlays(state: HandState, seat: LoadedTable["seats"][number], data: LoadedTable): HandState {
+function botPlays(state: HandState, seat: LoadedTable["seats"][number], data: LoadedTable, tendencies: Tendencies): HandState {
   const style = botStyles.find((b) => b.key === seat.bot_style) ?? botStyles[0];
   const view = toPlayerView(state, seat.seat_no);
+  // How often each opponent bluffs, from showdowns at this table.
+  const bluffs = (s: number) => bluffRate(tendencies, state.players.find((p) => p.seat === s)?.id);
   let next: HandState;
   try {
-    next = applyAction(state, seat.seat_no, decideBotAction(view, seat.seat_no, style, seat.bot_level ?? 7, secureRandomInt));
+    next = applyAction(state, seat.seat_no, decideBotAction(view, seat.seat_no, style, seat.bot_level ?? 7, secureRandomInt, bluffs));
   } catch (e) {
     // Should not happen; a bot must never stall the table.
     if (!(e instanceof PokerError)) throw e;
@@ -227,7 +235,12 @@ function botPlays(state: HandState, seat: LoadedTable["seats"][number], data: Lo
  * "thought" for long enough, and that the request is for the current
  * version, so duplicate requests from several browsers change nothing.
  */
-export async function botMove(tableId: string, clientVersion: number): Promise<void> {
+export async function botMove(
+  tableId: string,
+  clientVersion: number,
+  /** What the table has learnt about each player (loaded only when the bot really acts). */
+  loadTendencies: () => Promise<Tendencies> = async () => ({}),
+): Promise<void> {
   const data = await mustLoad(tableId);
   if (await abortIfAbandoned(data)) {
     throw new GameError("hand_aborted", 409, "That hand was cancelled. Chips have been returned.");
@@ -241,7 +254,7 @@ export async function botMove(tableId: string, clientVersion: number): Promise<v
   }
   const turnStarted = data.turn_deadline ? new Date(data.turn_deadline).getTime() - TURN_SECONDS * 1000 : 0;
   if (Date.now() - turnStarted < BOT_MIN_THINK_MS) throw new GameError("too_soon", 409, "The bot is still thinking.");
-  await save(data, botPlays(hand.state, seat, data));
+  await save(data, botPlays(hand.state, seat, data, await loadTendencies()));
 }
 
 /**

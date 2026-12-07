@@ -22,6 +22,7 @@ import {
   type PlayerAction,
 } from "@/lib/poker";
 import { botName, dealStyles, decideBotAction, type BotStyle } from "@/lib/poker/bots";
+import { bluffRate, learnFromHand, type Tendencies } from "@/lib/poker/reads";
 import { browserRandomInt } from "@/lib/poker/browser-random";
 import { cn, formatChips } from "@/lib/utils";
 
@@ -41,6 +42,8 @@ type Game = {
   handNumber: number;
   dealer: number | null;
   over: null | "won" | "lost";
+  /** What the bots have learnt from hands shown at showdown, by player id. */
+  tendencies: Tendencies;
 };
 
 export function PracticeClient({ me }: { me: { name: string; avatar: AvatarKey; photo: string | null } }) {
@@ -69,6 +72,7 @@ export function PracticeClient({ me }: { me: { name: string; avatar: AvatarKey; 
       handNumber: 0,
       dealer: null,
       over: null,
+      tendencies: {},
     });
   }, [config, me]);
 
@@ -97,10 +101,16 @@ export function PracticeClient({ me }: { me: { name: string; avatar: AvatarKey; 
     setGame((g) => {
       if (!g?.hand || g.hand.result || g.hand.toActSeat !== seat) return g;
       const hand = applyAction(g.hand, seat, action);
-      const players = hand.result
-        ? g.players.map((p) => ({ ...p, stack: hand.players.find((q) => q.seat === p.seat)?.stack ?? p.stack }))
-        : g.players;
-      return { ...g, hand, players };
+      if (!hand.result) return { ...g, hand };
+      const players = g.players.map((p) => ({ ...p, stack: hand.players.find((q) => q.seat === p.seat)?.stack ?? p.stack }));
+      // The bots remember what everyone showed after betting (public at showdown).
+      const tendencies = learnFromHand(g.tendencies, {
+        actions: hand.actions,
+        shown: hand.result.shown,
+        board: hand.board,
+        playerId: (s) => hand.players.find((q) => q.seat === s)?.id,
+      });
+      return { ...g, hand, players, tendencies };
     });
   }, []);
 
@@ -114,7 +124,10 @@ export function PracticeClient({ me }: { me: { name: string; avatar: AvatarKey; 
     const t = setTimeout(() => {
       // The bot sees only its own cards and the public table.
       const view = toPlayerView(game.hand!, toAct);
-      const action = decideBotAction(view, toAct, game.styles[player.bot! - 1], game.config.difficulty, browserRandomInt);
+      const idOf = (s: number) => game.hand!.players.find((q) => q.seat === s)?.id;
+      const action = decideBotAction(view, toAct, game.styles[player.bot! - 1], game.config.difficulty, browserRandomInt, (s) =>
+        bluffRate(game.tendencies, idOf(s)),
+      );
       act(toAct, action);
     }, 650 + browserRandomInt(900));
     return () => clearTimeout(t);

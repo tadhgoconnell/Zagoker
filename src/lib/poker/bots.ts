@@ -12,6 +12,7 @@
 import { createDeck, type Card, type RandomInt } from "./cards";
 import type { HandView, LegalActions, PlayerAction } from "./engine";
 import { compareHands, evaluateHand } from "./evaluator";
+import { handStrength, pressure, rangeFor, rangeWeights, readingSkill, type Range } from "./reads";
 
 export type BotStyle = {
   key: string;
@@ -59,9 +60,49 @@ export function dealStyles(count: number, randomInt: RandomInt): BotStyle[] {
   return Array.from({ length: count }, (_, i) => deck[i % deck.length]);
 }
 
+/** For one opponent: what the bot believes they hold (see reads.ts), or null for any two cards. */
+export type OpponentRange = Range | null;
+
+type RangeDraw = { combos: [Card, Card][]; cum: Float64Array; total: number };
+
+/** Every two-card hand an opponent could hold, scored once and shared by all opponents' ranges. */
+function rangeDraws(deck: readonly Card[], board: readonly Card[], ranges: readonly OpponentRange[]): (RangeDraw | null)[] {
+  const combos: [Card, Card][] = [];
+  for (let i = 0; i < deck.length; i++) for (let j = i + 1; j < deck.length; j++) combos.push([deck[i], deck[j]]);
+  const boardHand = board.length === 5 ? evaluateHand(board) : null;
+  const strengths = combos.map((c) => handStrength(c, board, boardHand));
+  return ranges.map((range) => {
+    if (!range) return null;
+    const w = rangeWeights(range, strengths);
+    const cum = new Float64Array(combos.length);
+    let total = 0;
+    for (let i = 0; i < combos.length; i++) cum[i] = total += Math.max(0, w[i]);
+    return total > 0 ? { combos, cum, total } : null;
+  });
+}
+
+/** One hand from a weighted range, avoiding cards already dealt (null if it keeps colliding). */
+function drawFrom(d: RangeDraw, used: ReadonlySet<Card>, rnd: () => number): [Card, Card] | null {
+  for (let tries = 0; tries < 30; tries++) {
+    const x = rnd() * d.total;
+    let lo = 0;
+    let hi = d.cum.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (d.cum[mid] > x) hi = mid;
+      else lo = mid + 1;
+    }
+    const c = d.combos[lo];
+    if (!used.has(c[0]) && !used.has(c[1])) return c;
+  }
+  return null;
+}
+
 /**
- * Chance (0..1) that `hole` wins against `opponents` random hands, given the
- * board so far. Ties count as a share of a win.
+ * Chance (0..1) that `hole` wins against `opponents` hands, given the board
+ * so far. Ties count as a share of a win. Opponents are dealt any two cards,
+ * or, where a range is given, hands drawn in proportion to it: a big bettor
+ * mostly gets strong hands.
  */
 export function estimateEquity(
   hole: readonly Card[],
@@ -69,25 +110,43 @@ export function estimateEquity(
   opponents: number,
   samples: number,
   rnd: () => number,
+  ranges?: readonly OpponentRange[],
 ): number {
   const known = new Set<Card>([...hole, ...board]);
   const deck = createDeck().filter((c) => !known.has(c));
+  const draws = ranges?.some(Boolean) ? rangeDraws(deck, board, ranges) : null;
   let score = 0;
   for (let s = 0; s < samples; s++) {
-    // Partial shuffle: only as many cards as this run-out needs.
-    const need = 5 - board.length + opponents * 2;
-    for (let i = 0; i < need; i++) {
-      const j = i + Math.floor(rnd() * (deck.length - i));
-      [deck[i], deck[j]] = [deck[j], deck[i]];
+    const theirs: ([Card, Card] | undefined)[] = new Array(opponents);
+    let rest = deck;
+    if (draws) {
+      const used = new Set<Card>();
+      for (let o = 0; o < opponents; o++) {
+        const pick = draws[o] ? drawFrom(draws[o]!, used, rnd) : null;
+        if (pick) {
+          theirs[o] = pick;
+          used.add(pick[0]);
+          used.add(pick[1]);
+        }
+      }
+      rest = deck.filter((c) => !used.has(c));
     }
-    const full = [...board, ...deck.slice(0, 5 - board.length)];
+    // Partial shuffle of what is left: only as many cards as this run-out needs.
+    let k = 0;
+    const next = () => {
+      const j = k + Math.floor(rnd() * (rest.length - k));
+      [rest[k], rest[j]] = [rest[j], rest[k]];
+      return rest[k++];
+    };
+    for (let o = 0; o < opponents; o++) theirs[o] ??= [next(), next()];
+    const full = [...board];
+    while (full.length < 5) full.push(next());
+
     const mine = evaluateHand([...hole, ...full]);
     let beaten = false;
     let ties = 0;
-    for (let o = 0; o < opponents; o++) {
-      const at = 5 - board.length + o * 2;
-      const theirs = evaluateHand([deck[at], deck[at + 1], ...full]);
-      const cmp = compareHands(mine, theirs);
+    for (const h of theirs) {
+      const cmp = compareHands(mine, evaluateHand([h![0], h![1], ...full]));
       if (cmp < 0) {
         beaten = true;
         break;
@@ -113,6 +172,8 @@ export function decideBotAction(
   style: BotStyle,
   difficulty: number,
   randomInt: RandomInt,
+  /** How often each opponent (by seat) seems to bluff; unknown players count as 0.15. */
+  bluffRateOf: (seat: number) => number = () => 0.15,
 ): PlayerAction {
   const legal: LegalActions | null = view.legalActions;
   if (!legal) throw new Error("decideBotAction called when it is not this bot's turn");
@@ -124,7 +185,14 @@ export function decideBotAction(
   const skill = clamp(difficulty, 0, 10) / 10;
   // Lower difficulty: fewer samples and more noise in the bot's read.
   const samples = Math.round(20 + skill * 280);
-  const trueEquity = hole.length === 2 ? estimateEquity(hole, view.board, Math.max(1, opponents), samples, rnd) : 0.3;
+  // Read each opponent still in: how hard they have pushed this hand, and
+  // how often they bluff. Better bots trust the read more.
+  const read = readingSkill(difficulty);
+  const ranges: OpponentRange[] = view.players
+    .filter((p) => p.seat !== seat && !p.folded)
+    .map((p) => rangeFor(pressure(view.actions, p.seat), bluffRateOf(p.seat), read));
+  const trueEquity =
+    hole.length === 2 ? estimateEquity(hole, view.board, Math.max(1, opponents), samples, rnd, ranges) : 0.3;
   const noise = (1 - skill) * 0.9;
   const equity = clamp(trueEquity * (1 - noise) + rnd() * noise, 0, 1);
   // Equity a fair share would give against this many opponents.
