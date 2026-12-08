@@ -48,8 +48,7 @@ export function CasinoTableClient({ tableId, userId, autoSit }: { tableId: strin
     if (!autoSit || triedSit.current || !snapshot || snapshot.mySeat !== null) return;
     triedSit.current = true;
     void run("/sit", {});
-    router.replace(`/casino/${tableId}`, { scroll: false });
-  }, [autoSit, snapshot, run, router, tableId]);
+  }, [autoSit, snapshot, run]);
 
   // The header balance follows the round's payouts.
   const round = snapshot?.view.round;
