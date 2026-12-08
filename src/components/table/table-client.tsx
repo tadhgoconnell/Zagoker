@@ -15,6 +15,7 @@ import { cn, formatChips } from "@/lib/utils";
 import { ActionBar } from "./action-bar";
 import { HandLog } from "./hand-log";
 import { AddBotsDialog } from "./add-bots-dialog";
+import { PartyInviteMenu } from "@/components/party/party-invite-menu";
 import { PokerTable } from "./poker-table";
 import { TableChat, useTableChat } from "./table-chat";
 import { useTable } from "./use-table";
@@ -379,6 +380,14 @@ export function TableClient({ tableId, userId }: { tableId: string; userId: stri
           <MessageSquare className="size-4" />
           {unread && <span className="absolute top-1.5 right-2 size-2 rounded-full bg-accent-400" />}
         </Button>
+        {mySeat !== null && (
+          <PartyInviteMenu
+            players={snapshot.seats
+              .filter((s) => s.user_id && s.user_id !== userId)
+              .map((s) => ({ user_id: s.user_id!, username: displayName(s.profiles?.username ?? "Player") }))}
+            onResult={(text, ok) => setNotice(text, ok ? "info" : "error")}
+          />
+        )}
         {isHost && (
           <Button
             variant="ghost"

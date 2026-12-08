@@ -34,6 +34,12 @@ const known: [pattern: string, code: string, status: number, message: string][] 
   ["no_round", "no_round", 409, "There is no hand in play. Place a bet to deal."],
   ["invalid_bots", "invalid_bots", 400, "Bots can be added 1 to 8 at a time, at difficulty 7 to 10."],
   ["not_a_bot", "not_a_bot", 409, "That seat is not a bot."],
+  ["not_at_same_table", "not_at_same_table", 409, "You can only invite someone at your table."],
+  ["not_party_leader", "not_party_leader", 403, "Only the party leader can invite."],
+  ["already_in_party", "already_in_party", 409, "They are already in your party."],
+  ["party_full", "party_full", 409, "Parties are up to 6 players."],
+  ["invite_not_found", "invite_not_found", 404, "That invitation has expired."],
+  ["invalid_invite", "invalid_invite", 400, "You cannot invite that player."],
   ["violates check constraint", "invalid_settings", 400, "Those table settings are not allowed."],
 ];
 

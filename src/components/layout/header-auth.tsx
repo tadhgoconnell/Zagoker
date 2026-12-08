@@ -1,6 +1,7 @@
 import { LogOut } from "lucide-react";
 import Link from "next/link";
 import { MobileNav } from "@/components/layout/mobile-nav";
+import { PartyBar } from "@/components/party/party-bar";
 import { Avatar } from "@/components/ui/avatar";
 import { ButtonLink } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
@@ -83,6 +84,8 @@ export async function HeaderAuth() {
       <MobileNav
         user={{ username: user.username, avatar: user.avatar, photo: user.photo, chips: user.chips, isGuest: user.isGuest }}
       />
+      {/* Fixed on screen: takes no room in the header. */}
+      <PartyBar userId={user.id} />
     </>
   );
 }

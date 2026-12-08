@@ -216,10 +216,53 @@ per player, resumed when they come back; finished rounds stored without the
 shoe). Blackjack: 6 decks fresh each hand, S17, dealer peeks, 3:2 rounded
 down, double any two, split to 4 hands, split aces one card, no insurance or
 surrender. Roulette: European single zero; straight numbers and outside bets
-only (no splits/streets/corners yet). UI in `components/casino/`. Shared
-multiplayer tables are a planned later feature (owner's choice).
+only (no splits/streets/corners yet). UI in `components/casino/`.
 Tests: `lib/casino/casino.test.ts`, the casino block in
-`tests/db/game.db.test.ts`, live `tests/e2e/casino.e2e.cjs`.
+`tests/db/game.db.test.ts`, live `tests/e2e/casino.e2e.cjs`. Solo play stays
+next to the shared tables (owner's choice).
+
+### Shared blackjack and roulette tables
+
+House tables seeded in `public.casino_tables` (migration
+`20261208000001_casino_tables_and_parties.sql`): `blackjack-1`, `blackjack-2`
+(10–500), `blackjack-high` (100–5,000), 4 seats; `roulette-1` (10–1,000 a
+spin), `roulette-high` (100–5,000), 8 seats. Page `/casino/[id]` (`?sit=1`
+takes a free seat on arrival); lists at the top of `/blackjack` and `/roulette`.
+No buy-in: bets leave the balance when placed and winnings return to it
+(`apply_chip_delta`, kinds `casino_bet`/`casino_payout`, inside
+`casino_table_save`, which also checks the version and caps each move).
+Rules are pure (`lib/casino/table-blackjack.ts`, `table-roulette.ts`);
+`table-service.ts` runs them against a `TableStore` (live `table-db.ts`,
+tests `table-memory-store.ts`). Timers live in `casino_table_state.deadline`;
+every screen at the table asks `api/casino/tables/[id]/tick` when one runs
+out (seated players first, staggered) and the server checks the clock and
+version. Blackjack: 15 s betting window from the first bet, deal, players act
+in seat order with 20 s a move (time out = stand; a player who has left is
+stood at once), dealer S17, results 7 s. Roulette: 20 s window from the first
+bet, one spin settles everyone, results 9 s. Everyone sees everyone's hands
+and bets; the shoe stays in `private.casino_table_secret`. Seats
+(`casino_table_seats`, one casino seat per player) free up after 90 s
+unseen; the table screen's snapshot request keeps the seat (`casino_touch`).
+Routes: `api/casino/tables/[id]` (GET snapshot) and `/sit`, `/stand`,
+`/bet`, `/act`, `/tick` (each answers with the new snapshot). UI:
+`components/casino/table/`. Tests: `lib/casino/tables.test.ts`,
+`tests/db/casino-tables.db.test.ts`.
+
+### Parties
+
+Invite someone at the same table (poker: Party button in the table bar;
+casino: "+ Party" by their name). Tables `parties`, `party_members`,
+`party_invites` (Row Level Security: members see their party, invites seen by
+their two players); functions `party_invite` (leader only, same table, max 6,
+starts a party if needed), `party_accept` (leaves any other party),
+`party_decline`, `party_leave` (lead passes to the longest member; a party of
+one ends) and `party_set_location`. The leader's table page reports where
+they are; the database checks they are seated there and stores the label and,
+for a private poker table, its room code. Members get a "Follow X to Y?"
+pop-up (`components/party/party-bar.tsx`, mounted in the header for
+signed-in players, live via Realtime): casino follows go to `?sit=1`, poker
+to the table (or `/join/CODE`) with the normal buy-in. Nobody's chips move
+without their own tap.
 
 ### Bots at live tables
 

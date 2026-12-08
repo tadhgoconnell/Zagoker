@@ -12,6 +12,10 @@ One-off steps in the Supabase dashboard for a new project.
    - `20261115000001_social.sql`
    - `20261118000001_hardening.sql`
    - `20261120000001_profile_photos.sql`
+   - `20261123000001_table_cleanup.sql`
+   - `20261127000001_casino.sql`
+   - `20261202000001_table_bots.sql`
+   - `20261208000001_casino_tables_and_parties.sql`
 
 Each migration is run once. If the Supabase CLI is linked to the project,
 `supabase db push` does the same thing.

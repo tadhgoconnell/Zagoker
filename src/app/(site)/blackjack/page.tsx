@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { BlackjackClient } from "@/components/casino/blackjack-client";
+import { CasinoTableList } from "@/components/casino/table/casino-table-list";
 import { Container } from "@/components/ui/container";
 import { routes } from "@/config/site";
 import { requireUser } from "@/lib/auth/session";
@@ -18,6 +19,11 @@ export default function BlackjackPage() {
         Get closer to 21 than the dealer without going over. Same chips as the poker tables. Six decks, shuffled
         every hand. Double on any two cards, split pairs up to four hands.
       </p>
+      <Suspense fallback={<div className="mb-10 h-40 animate-pulse rounded-2xl bg-ink-800" aria-busy="true" />}>
+        <CasinoTableList game="blackjack" />
+      </Suspense>
+      <h2 className="mb-1 font-display text-xl font-bold">Play solo</h2>
+      <p className="mb-4 text-sm text-mist">Just you and the house, at your own pace.</p>
       <Suspense fallback={<div className="h-96 animate-pulse rounded-[2rem] bg-ink-800" aria-busy="true" />}>
         <Game />
       </Suspense>
