@@ -41,20 +41,22 @@ const shot = (page, name) => (SHOTS ? page.screenshot({ path: `${SHOTS}/${name}.
 const T = (page, id) => page.locator(`[data-casino-table="${id}"]:visible`);
 const balanceOf = async (page, id) => chips(await T(page, id).locator("[data-balance]").innerText());
 
-/** Plays this player's turns (stand on 15+) until the round's result shows. */
+/** Plays this player's turns (stand on 15+) until the round's result shows. Short waits only:
+ *  the result is on screen for 7 seconds. */
 async function playRound(page) {
   const t = T(page, BJ);
-  for (let k = 0; k < 120; k++) {
+  const quick = { timeout: 1500 };
+  for (let k = 0; k < 150; k++) {
     if (await t.locator("[data-result]").isVisible().catch(() => false)) return true;
     const stand = t.getByRole("button", { name: /^Stand/ });
     if (await stand.isEnabled().catch(() => false)) {
-      const total = parseInt((await t.locator(`[data-seat]:has-text("(you)") [data-hand] .font-mono`).first().innerText().catch(() => "21")).split("/").pop());
+      const text = await t.locator(`[data-seat]:has-text("(you)") [data-hand] .font-mono`).first().innerText(quick).catch(() => "21");
+      const total = parseInt(text.split("/").pop());
       const hit = t.getByRole("button", { name: /^Hit/ });
-      if (total < 15 && (await hit.isEnabled().catch(() => false))) await hit.click();
-      else await stand.click();
-      await page.waitForTimeout(700);
+      if (total < 15 && (await hit.isEnabled().catch(() => false))) await hit.click(quick).catch(() => {});
+      else await stand.click(quick).catch(() => {});
     }
-    await page.waitForTimeout(500);
+    await page.waitForTimeout(400);
   }
   return false;
 }
